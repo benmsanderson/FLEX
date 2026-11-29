@@ -72,10 +72,10 @@ def save(fig, path):
 
 def plot_narratives(temperature, emissions, output):
     specs = [
-        (["VL"], "SSP1-VL: Very Low Emissions pathway", 2.5, "F01_vl_narrative.png"),
-        (["L", "LN"], "SSP2-L and SSP2-LN: mitigation and overshoot", 3, "F02_l_ln_narrative.png"),
-        (["ML", "M"], "SSP2-ML and SSP2-M: current-policy range", 7, "F03_ml_m_narrative.png"),
-        (["H", "HL"], "SSP3-H and SSP5-HL: high emissions and high CDR", 10, "F04_h_hl_narrative.png"),
+        (["VL"], "SSP1-VL: Very Low Emissions pathway", 2.5, "F06_vl_narrative.png"),
+        (["L", "LN"], "SSP2-L and SSP2-LN: mitigation and overshoot", 3, "F05_l_ln_narrative.png"),
+        (["ML", "M"], "SSP2-ML and SSP2-M: current-policy range", 7, "F04_ml_m_narrative.png"),
+        (["H", "HL"], "SSP3-H and SSP5-HL: high emissions and high CDR", 10, "F03_h_hl_narrative.png"),
     ]
     for scenarios, title, ymax, filename in specs:
         fig, axes = plt.subplots(1, 2, figsize=(10, 4))
@@ -122,18 +122,18 @@ def plot_storylines(emissions, output):
     t = np.linspace(0, 400, 1000)
     sigmoid = lambda center, width: 1 / (1 + np.exp(-(t - center) / width))
     cs = 1 - sigmoid(200, 20)
-    cscs = 1 - sigmoid(100, 15) * 0.5 - sigmoid(280, 15) * 0.5
-    ecs = (np.exp(-t / 120) * 0.6 + 0.4) * (1 - sigmoid(220, 20))
+    #cscs = 1 - sigmoid(100, 15) * 0.5 - sigmoid(280, 15) * 0.5
+    scs = (np.exp(-t / 50) * 0.6 + 0.4) * (1 - sigmoid(280, 20))
     ax = axes[0, 0]
-    for values, color, label in ((cs, "#2c7bb6", "CS"), (cscs, "#1a9641", "CSCS"),
-                                  (ecs, "#d7191c", "ECS"), (cscs, "#1a9641", "CSCS")):
+    for values, color, label in ((cs, "#2c7bb6", "CS"), #(cscs, "#1a9641", "CSCS"),
+                                  (scs, "#d7191c", "SCS")):#, (cscs, "#1a9641", "CSCS")):
         ax.plot(t + 2100, values * 10, lw=2, color=color, label=label)
     ax.axhline(0, color="k", lw=0.5, ls=":")
     ax.set_xlim(2100, 2500)
     ax.set_ylim(-1, 12)
     ax.set_xlabel("Year")
     ax.set_ylabel("CO₂ Total  (schematic units)")
-    ax.set_title("(a) Storyline types: CS, ECS, CSCS")
+    ax.set_title("(a) Storyline types: CS, SCS")
     ax.legend()
     ax.grid(alpha=0.3)
 
@@ -159,7 +159,7 @@ def plot_storylines(emissions, output):
     axes[1, 0].set_title("(c) Per-scenario fossil CO₂, 1900–2500")
     axes[1, 1].set_ylabel("Cumulative CO₂ TtCO₂")
     axes[1, 1].set_title("(d) Per-scenario cumulative total CO₂, 1900–2500")
-    save(fig, output / "F09_storyline_types_CO2.png")
+    save(fig, output / "F01_storyline_types_CO2.png")
 
 
 def plot_methane_sulfur(emissions, output):
@@ -186,7 +186,7 @@ def plot_methane_sulfur(emissions, output):
     axes[1].set_ylabel("Sulfur emissions, Mt SO2 yr⁻¹")
     axes[1].set_title("Sulfur emissions 1900–2300: IAM + FLEX extension\n(circles = 2500 targets)")
     fig.tight_layout()
-    save(fig, output / "F11_ch4_1750_2500.png")
+    save(fig, output / "F02_ch4_1750_2500.png")
 
 
 def plot_ozone(emissions, concentration, forcing, output):
@@ -217,7 +217,7 @@ def plot_ozone(emissions, concentration, forcing, output):
         ax.set_xlim(1850, 2500)
         ax.legend(ncol=2, fontsize=9)
     fig.tight_layout()
-    save(fig, output / "Ozone_stability_exploration.png")
+    save(fig, output / "S04_Ozone_stability_exploration.png")
 
 
 def plot_emissions_exploration(continuous, output):
@@ -249,7 +249,7 @@ def plot_emissions_exploration(continuous, output):
         ax1.set_xlim(2050, 2150)
         ax.set_ylabel(f"{species} ({unit}/ CO₂ gross emissions)")
         ax1.set_ylabel(f"{species} ({unit})")
-    save(fig, output / "Emissions_factor_exploration.png")
+    save(fig, output / "S02_Emissions_factor_exploration.png")
     save(fig1, output / "Emissions_exploration_absolute.png")
 
 
@@ -299,7 +299,7 @@ def plot_oc_regional(regional, output):
         fig.legend(handles, labels, loc="lower center", ncol=ncols, frameon=False, bbox_to_anchor=(0.5, 0.01), fontsize=10)
     fig.suptitle("M: OC regional sub-sector emissions", y=1.02, fontsize=16)
     fig.tight_layout(rect=(0, bottom, 1, 0.98))
-    save(fig, output / "sector_region_trajectories_OC_M.png")
+    save(fig, output / "S03_sector_region_trajectories_OC_M.png")
 
 
 def main():
