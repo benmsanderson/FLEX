@@ -122,7 +122,7 @@ def add_paris_lines(ax, xlim=None):
 def save(fig, name):
     path = PLOTS_DIR / name
     fig.savefig(path)
-    print(f"  Saved {path.name}")
+    print(f"  Saved {path.name} in {PLOTS_DIR}")
     #pl.show()
     pl.close(fig)
 print(OUTPUTS_DIR)
@@ -142,7 +142,7 @@ conc_df     = pd.read_csv(OUTPUTS_DIR / "fair_concentration_ghgs_1750-2500.csv")
 cont_df     = pd.read_csv(OUTPUTS_DIR / "continuous_emissions_timeseries_1750_2500.csv")
 
 print(cont_df.head())
-sys.exit(4)
+#sys.exit(4)
 print(emis_df["Species"].unique())
 #sys.exit(4)
 # Compute temperature anomaly relative to 1850-1900 for each scenario
@@ -734,7 +734,7 @@ def make_emissions_plots_with_ssp_overlay(component="Sulfur", endyear = 2100):
     pl.tight_layout()
     save(fig, f"Extra_trajectories_{component.lower()}_{endyear}.png")
 
-comps_to_plot = ["CH4", "Sulfur", "BC", "OC", "CO2 FFI", "CO2 AFOLU"]
+comps_to_plot = ["CH4", "Sulfur", "CO2 FFI", "CO2 AFOLU"] #"BC", "OC", 
 for comp in comps_to_plot:
     make_emissions_plots_with_ssp_overlay(component=comp, endyear=2150)
 # %% [markdown]
@@ -785,9 +785,11 @@ save(fig, "F08_temperature_2100.png")
 
 # %%
 fig, axes = pl.subplots(2, 2, figsize=(15, 9))
+fig3, axes3 = pl.subplots(1, 3, figsize=(20, 5))
 
 # Left: analytic illustration of CS, ECS, CSCS shapes
-ax = axes[0,0]
+axprop = axes[0,0]
+ax3 = axes3[0]
 t = np.linspace(0, 400, 1000)
 
 def sigmoid(t, t0, width):
@@ -796,49 +798,57 @@ def sigmoid(t, t0, width):
 # CS: constant then sigmoid to zero
 cs = np.ones_like(t)
 cs = cs * (1 - sigmoid(t, 200, 20))
-ax.plot(t + 2100, cs * 10, lw=2, color="#2c7bb6", label="CS")
+
 
 # ECS: exponential decay to plateau then sigmoid
 ecs = np.exp(-t / 120) * 0.6 + 0.4
 ecs = ecs * (1 - sigmoid(t, 220, 20))
-ax.plot(t + 2100, ecs * 10, lw=2, color="#d7191c", label="ECS")
-
 # CSCS: two-phase transition
 cscs = 1 - sigmoid(t, 100, 15) * 0.5 - sigmoid(t, 280, 15) * 0.5
-ax.plot(t + 2100, cscs * 10, lw=2, color="#1a9641", label="CSCS")
+for ax in [axprop, ax3]:
+    ax.plot(t + 2100, cs * 10, lw=2, color="#2c7bb6", label="CS")
+    ax.plot(t + 2100, cscs * 10, lw=2, color="#1a9641", label="CSCS")
+    ax.plot(t + 2100, ecs * 10, lw=2, color="#d7191c", label="ECS")
 
-ax.axhline(0, color="k", lw=0.5, ls=":")
-ax.set_xlim(2100, 2500)
-ax.set_ylim(-1, 12)
-ax.set_xlabel("Year")
-ax.set_ylabel("CO₂ Total  (schematic units)")
-ax.set_title("(a) Storyline types: CS, ECS, CSCS")
-ax.legend()
-ax.grid(alpha=0.3)
+    ax.plot(t + 2100, cscs * 10, lw=2, color="#1a9641", label="CSCS")
+
+    ax.axhline(0, color="k", lw=0.5, ls=":")
+    ax.set_xlim(2100, 2500)
+    ax.set_ylim(-1, 12)
+    ax.set_xlabel("Year")
+    ax.set_ylabel("CO₂ Total  (schematic units)")
+    ax.set_title("(a) Storyline types: CS, ECS, CSCS")
+    ax.legend()
+    ax.grid(alpha=0.3)
 
 # Middle: per-scenario AFOLU CO2 1750-2500
-ax = axes[0,1]
+axprop = axes[0,1]
+ax3 = axes3[1]
 for scen in SCEN_LABELS:
     d = get_emis(scen, "CO2 AFOLU")
     mask = d["Year"] >= 1900
     #print(d.head())
     #sys.exit(4)
-    ax.plot(d["Year"][mask], d["Emissions"][mask] ,
+    axprop.plot(d["Year"][mask], d["Emissions"][mask] ,
             color=SCEN_COLOR[scen], lw=1.8, label=scen)
-
-ax.axvline(EXT_START, color="#aaa", lw=1, ls=":", zorder=0)
-ax.axhline(0, color="k", lw=0.5, ls=":")
-ax.set_xlim(1900, 2200)
-ax.set_xlabel("Year")
-ax.set_ylabel("CO₂ AFOLU GtCO₂ yr⁻¹")
-ax.set_title("(b) Per-scenario AFOLU CO₂, 1900–2200")
-ax.legend(fontsize=8, ncol=2)
-ax.grid(alpha=0.3)
-ax.text(2077, ax.get_ylim()[1] * 0.95, "← IAM | FLEX →",
-        fontsize=8, color="#999", ha="left")
+    ax3.plot(d["Year"][mask], d["Emissions"][mask] ,
+        color=SCEN_COLOR[scen], lw=1.8, label=scen)
+    
+for ax in [axprop, ax3]:
+    ax.axvline(EXT_START, color="#aaa", lw=1, ls=":", zorder=0)
+    ax.axhline(0, color="k", lw=0.5, ls=":")
+    ax.set_xlim(1900, 2200)
+    ax.set_xlabel("Year")
+    ax.set_ylabel("CO₂ AFOLU GtCO₂ yr⁻¹")
+    ax.set_title("(b) Per-scenario AFOLU CO₂, 1900–2200")
+    ax.legend(fontsize=8, ncol=2)
+    ax.grid(alpha=0.3)
+    ax.text(2077, ax.get_ylim()[1] * 0.95, "← IAM | FLEX →",
+            fontsize=8, color="#999", ha="left")
 
 # Right: per-scenario fossil CO2 1750-2500
 axem = axes[1,0]
+ax3 = axes3[2]
 axcum = axes[1,1]
 for scen in SCEN_LABELS:
     d = get_emis(scen, "CO2 FFI")
@@ -846,10 +856,12 @@ for scen in SCEN_LABELS:
     mask = d["Year"] >= 1900
     axem.plot(d["Year"][mask], d["Emissions"][mask],
             color=SCEN_COLOR[scen], lw=1.8, label=scen)
+    ax3.plot(d["Year"][mask], d["Emissions"][mask],
+        color=SCEN_COLOR[scen], lw=1.8, label=scen)
     dcum = np.cumsum(d["Emissions"].values + d_afolu["Emissions"].values)  # cumulative CO2 (FFI + AFOLU)
     print(d["Year"])
     axcum.plot(d["Year"][mask], dcum[1900-int(d["Year"].values[0]):]/1e3, color=SCEN_COLOR[scen], lw=1.8, label=scen)
-for ax in [axem, axcum]:
+for ax in [axem, axcum, ax3]:
     ax.axvline(EXT_START, color="#aaa", lw=1, ls=":", zorder=0)
     ax.axhline(0, color="k", lw=0.5, ls=":")
     ax.set_xlim(1900, 2500)
@@ -858,15 +870,17 @@ for ax in [axem, axcum]:
     ax.grid(alpha=0.3)
     ax.text(2052, ax.get_ylim()[1] * 0.95, "← IAM | FLEX →",
         fontsize=8, color="#999", ha="left")
-axem.set_ylabel("CO₂ FFI GtCO₂ yr⁻¹")
-axem.set_title("(c) Per-scenario fossil CO₂, 1900–2500")
+for ax in [axem, ax3]:
+    ax.set_ylabel("CO₂ FFI GtCO₂ yr⁻¹")
+    ax.set_title("(c) Per-scenario fossil CO₂, 1900–2500")
 axcum.set_ylabel("Cumulative CO₂ TtCO₂")
 axcum.set_title("(d) Per-scenario cumulative total CO₂, 1900–2500")
 
 
 pl.tight_layout()
 save(fig, "F09_storyline_types_CO2.png")
-
+pl.tight_layout()
+save(fig3, "F09_storyline_types_CO2_3.png")
 # %% [markdown]
 # ### F10 — CDR by technology 2000–2500 (VL and HL)
 
