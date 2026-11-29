@@ -4,11 +4,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from fair import FAIR
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.paper_fair_inputs import (
     MARKERS,
+    configure_paper_species,
     fair_species,
     prepare_fair_emissions,
     prepare_fair_forcing,
@@ -92,3 +94,57 @@ def test_prepare_fair_forcing_rejects_missing_and_duplicate_years():
         prepare_fair_forcing(volcanic, np.array([1750, 1752]))
     with pytest.raises(ValueError, match="duplicate years"):
         prepare_fair_forcing(pd.concat([volcanic, volcanic.iloc[[0]]]), np.array([1750]))
+
+
+def test_fair_accepts_forcing_with_land_use_calculated():
+    types = {
+        "CO2 AFOLU": ("co2 afolu", "emissions"),
+        "Land use": ("land use", "forcing"),
+        "Solar": ("solar", "forcing"),
+        "Volcanic": ("volcanic", "forcing"),
+        "Irrigation": ("unspecified", "forcing"),
+    }
+    properties = {
+        name: {
+            "type": kind, "input_mode": mode, "greenhouse_gas": False,
+            "aerosol_chemistry_from_emissions": False,
+            "aerosol_chemistry_from_concentration": False,
+        }
+        for name, (kind, mode) in types.items()
+    }
+    configured = configure_paper_species(properties)
+    model = FAIR()
+    model.define_time(1750, 1752, 1)
+    model.define_scenarios(["VL"])
+    model.define_configs(["test"])
+    model.define_species(list(configured), configured)
+    model.allocate()
+    volcanic = pd.DataFrame({
+        "Year": [1750, 1751, 1752],
+        "volcanic_erf_rel_1850-2021": [0.1, -0.2, 0.3],
+    })
+    model.fill_from_pandas("forcing", prepare_fair_forcing(volcanic, model.timebounds))
+
+    assert configured["Land use"]["input_mode"] == "calculated"
+    np.testing.assert_allclose(
+        model.forcing.sel(scenario="VL", config="test", specie="Volcanic"),
+        [0.1, -0.2, 0.3],
+    )
+    for species in ("Solar", "Irrigation"):
+        np.testing.assert_array_equal(
+            model.forcing.sel(scenario="VL", config="test", specie=species),
+            [0, 0, 0],
+        )
+
+
+def test_configure_paper_species_rejects_unexpected_prescribed_forcing():
+    properties = {
+        "Land use": {"type": "land use", "input_mode": "forcing"},
+        "CO2 AFOLU": {"type": "co2 afolu", "input_mode": "emissions"},
+        "Solar": {"type": "solar", "input_mode": "forcing"},
+        "Volcanic": {"type": "volcanic", "input_mode": "forcing"},
+        "Irrigation": {"type": "unspecified", "input_mode": "forcing"},
+        "Contrails": {"type": "contrails", "input_mode": "forcing"},
+    }
+    with pytest.raises(ValueError, match="extra.*Contrails"):
+        configure_paper_species(properties)

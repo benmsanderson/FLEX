@@ -24,6 +24,27 @@ SPECIAL_SPECIES = {
 }
 
 
+def configure_paper_species(properties: dict) -> dict:
+    """Use calculated land-use forcing and validate the prescribed drivers."""
+    properties = {name: values.copy() for name, values in properties.items()}
+    land_use = properties.get("Land use")
+    afolu = properties.get("CO2 AFOLU")
+    if land_use is None or land_use["type"] != "land use":
+        raise ValueError("Calibration must define the Land use species")
+    if afolu is None or afolu["type"] != "co2 afolu" or afolu["input_mode"] != "emissions":
+        raise ValueError("Calculated land-use forcing requires CO2 AFOLU emissions")
+    land_use["input_mode"] = "calculated"
+
+    prescribed = {name for name, values in properties.items() if values["input_mode"] == "forcing"}
+    expected = {"Volcanic", "Solar", "Irrigation"}
+    if prescribed != expected:
+        raise ValueError(
+            "Unexpected prescribed forcing species: "
+            f"missing {sorted(expected - prescribed)}, extra {sorted(prescribed - expected)}"
+        )
+    return properties
+
+
 def fair_species(variable: str) -> str:
     """Translate the source notebook's IAMC names to FaIR species names."""
     if variable in SPECIAL_SPECIES:

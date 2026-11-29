@@ -118,7 +118,8 @@ The simulation reads the continuous emissions output and the 1.6.0 calibration
 under `data/fair-inputs/fair-1.6.0-calibration-inputs/` (or the corresponding
 directory under `FLEX_DATA_DIR`). It uses FaIR 2.2.4, up to 100 evenly spaced
 calibration members, the supplied volcanic forcing, and zero solar and
-irrigation forcing. The regional figure also needs the full regional extension
+irrigation forcing. Land-use forcing is calculated from AFOLU emissions, rather
+than prescribed as in the 1.6.0 species file. The regional figure also needs the full regional extension
 output. Verify that the Pixi environment and lockfile are consistent with the
 FaIR dependency.
 
