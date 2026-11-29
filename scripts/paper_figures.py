@@ -223,10 +223,11 @@ def plot_ozone(emissions, concentration, forcing, output):
 def plot_emissions_exploration(continuous, output):
     fig, axes = plt.subplots(3, 2, figsize=(15, 15))
     fig1, axes1 = plt.subplots(3, 2, figsize=(15, 15))
+    fig2, axes2 = plt.subplots(3, 2, figsize=(15, 15))
     specs = [("CH4", "(a) Methane", "Mt CH4"), ("Sulfur", "(b) Sulfur", "Mt Sulfur"),
              ("CFC11", "(c) CFC11", "Mt CFC11"), ("BC", "(d) BC", "Mt BC"),
              ("CO", "(e) CO", "Mt CO"), ("N2O", "(f) N2O", "Mt NMVOC")]
-    for ax, ax1, (species, title, unit) in zip(axes.ravel(), axes1.ravel(), specs):
+    for ax, ax1, ax2, (species, title, unit) in zip(axes.ravel(), axes1.ravel(), axes2.ravel(), specs):
         for scenario in MARKERS:
             years, gross = continuous_series(continuous, scenario, "Emissions|CO2|Gross Positive Emissions")
             species_years, values = continuous_series(continuous, scenario, f"Emissions|{species}")
@@ -239,7 +240,9 @@ def plot_emissions_exploration(continuous, output):
             ratio = np.divide(values[mask], divisor, out=np.full(divisor.shape, np.nan), where=divisor != 0)
             ax.plot(years[mask], ratio, color=COLORS[scenario], lw=2, label=scenario)
             ax1.plot(years[mask], values[mask], color=COLORS[scenario], lw=2, label=scenario)
-        for current in (ax, ax1):
+            ax2.plot(years[mask], divisor if species == "N2O" else values[mask],
+                     color=COLORS[scenario], lw=2, label=scenario)
+        for current in (ax, ax1, ax2):
             current.axvline(2100, color="#aaa", lw=1, ls=":", zorder=0)
             current.set_title(title, fontsize=12)
             current.set_xlabel("Year")
@@ -249,8 +252,14 @@ def plot_emissions_exploration(continuous, output):
         ax1.set_xlim(2050, 2150)
         ax.set_ylabel(f"{species} ({unit}/ CO₂ gross emissions)")
         ax1.set_ylabel(f"{species} ({unit})")
+        ax2.set_ylabel(f"{species} ({unit})")
+        if species == "N2O":
+            ax2.set_ylabel("N2O (CO₂ gross emissions)")
+            ax2.set_title("f) CO2 gross emissions", fontsize=12)
     save(fig, output / "S02_Emissions_factor_exploration.png")
     save(fig1, output / "Emissions_exploration_absolute.png")
+    fig2.tight_layout()
+    save(fig2, output / "S01_Gross_emissions.png")
 
 
 def plot_oc_regional(regional, output):

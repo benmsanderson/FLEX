@@ -48,7 +48,9 @@ def test_selected_figures_with_synthetic_data(monkeypatch, tmp_path):
     continuous = pd.DataFrame([
         {
             "model": model, "scenario": scenario, "region": "World",
-            "variable": variable, **{str(year): 1.0 for year in years},
+            "variable": variable,
+            **{str(year): 2.0 if variable == "Emissions|CO2|Gross Positive Emissions" else 1.0
+               for year in years},
         }
         for scenario, model in MARKERS.values()
         for variable in ("Emissions|CO2|Gross Positive Emissions", "Emissions|CH4",
@@ -60,9 +62,15 @@ def test_selected_figures_with_synthetic_data(monkeypatch, tmp_path):
         "region": "Region A", "unit": "Mt OC/yr", **{str(year): 1.0 for year in years},
     }])
     saved = {}
+    gross_panels = []
 
     def capture(fig, path):
         saved[path.name] = len(fig.axes)
+        if path.name == "S01_Gross_emissions.png":
+            gross_panels.extend(
+                (ax.get_title(), ax.get_ylabel(), ax.get_xlim(), ax.lines[0].get_ydata().copy())
+                for ax in fig.axes
+            )
         paper_figures.plt.close(fig)
 
     monkeypatch.setattr(paper_figures, "save", capture)
@@ -74,17 +82,26 @@ def test_selected_figures_with_synthetic_data(monkeypatch, tmp_path):
     paper_figures.plot_oc_regional(regional, tmp_path)
 
     assert saved == {
-        "F01_vl_narrative.png": 2,
-        "F02_l_ln_narrative.png": 2,
-        "F03_ml_m_narrative.png": 2,
-        "F04_h_hl_narrative.png": 2,
-        "F09_storyline_types_CO2.png": 4,
-        "F11_ch4_1750_2500.png": 2,
-        "Ozone_stability_exploration.png": 8,
-        "Emissions_factor_exploration.png": 6,
+        "F06_vl_narrative.png": 2,
+        "F05_l_ln_narrative.png": 2,
+        "F04_ml_m_narrative.png": 2,
+        "F03_h_hl_narrative.png": 2,
+        "F01_storyline_types_CO2.png": 4,
+        "F02_ch4_1750_2500.png": 2,
+        "S04_Ozone_stability_exploration.png": 8,
+        "S02_Emissions_factor_exploration.png": 6,
         "Emissions_exploration_absolute.png": 6,
-        "sector_region_trajectories_OC_M.png": 3,
+        "S01_Gross_emissions.png": 6,
+        "S03_sector_region_trajectories_OC_M.png": 3,
     }
+    for _, _, xlim, values in gross_panels[:5]:
+        assert xlim == (2000, 2200)
+        np.testing.assert_array_equal(values, [1.0] * 4)
+    title, ylabel, xlim, values = gross_panels[5]
+    assert title == "f) CO2 gross emissions"
+    assert ylabel == "N2O (CO₂ gross emissions)"
+    assert xlim == (2000, 2200)
+    np.testing.assert_array_equal(values, [2.0] * 4)
 
 
 def test_continuous_series_rejects_duplicate_world_rows():
