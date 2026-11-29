@@ -30,6 +30,7 @@ scipy = ">=1.10"
 [pypi-dependencies]
 pandas-indexing = "*"
 pandas-openscm=">=0.5.0"
+fair = "==2.2.4"
 
 [feature.dev.dependencies]
 ruff = ">=0.1"

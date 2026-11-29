@@ -107,6 +107,25 @@ Generated files are saved to `outputs/`:
 - **scenarios_complete_global_1750_2100.csv**: Input scenarios glued to history
 - **extensions_<model>.csv**: Per-model extended scenarios
 
+## Description paper figures
+
+The in-progress figure workflow uses main's extension outputs followed by
+`scripts/paper_fair_simulation.py` and `scripts/paper_figures.py`. The FaIR
+summaries are written to `outputs/paper_fair/` and the selected figures to
+`outputs/paper_figures/`.
+
+The simulation reads the continuous emissions output and the 1.6.0 calibration
+under `data/fair-inputs/fair-1.6.0-calibration-inputs/` (or the corresponding
+directory under `FLEX_DATA_DIR`). It uses FaIR 2.2.4, up to 100 evenly spaced
+calibration members, the supplied volcanic forcing, and zero solar and
+irrigation forcing. The regional figure also needs the full regional extension
+output. Verify that the Pixi environment and lockfile are consistent with the
+FaIR dependency.
+
+The full workflow and figures have not yet been validated against the paper
+inputs. See [the figure plan](DESC_PAPER_FIGURES_PLAN.md) for the agreed figure
+list, known risks, and checks to perform on the machine with those inputs.
+
 ## Reproducing the harmonization pipeline
 
 The code in `src/flex` is the `extensions` package of

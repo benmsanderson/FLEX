@@ -1,0 +1,97 @@
+import sys
+from pathlib import Path
+
+import matplotlib
+import numpy as np
+import pandas as pd
+import pytest
+
+matplotlib.use("Agg")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import paper_figures
+from scripts.paper_fair_inputs import MARKERS
+
+
+def test_selected_figures_with_synthetic_data(monkeypatch, tmp_path):
+    years = np.array([1850, 1900, 2020, 2050, 2100, 2150, 2200, 2300, 2500])
+    temperature = pd.DataFrame([
+        {
+            "Scenario": scenario, "Year": year,
+            "Temperature_median": year / 1000, "Temperature_p05": year / 1000 - 0.1,
+            "Temperature_p95": year / 1000 + 0.1,
+        }
+        for scenario in MARKERS for year in years
+    ])
+    emissions = pd.DataFrame([
+        {"Scenario": scenario, "Species": species, "Year": year, "Emissions": 1.0}
+        for scenario in MARKERS
+        for species in ("CO2 FFI", "CO2 AFOLU", "CH4", "Sulfur", "VOC", "CO", "NOx", "NH3")
+        for year in years
+    ])
+    concentration = pd.DataFrame([
+        {
+            "Scenario": scenario, "Species": species, "Year": year,
+            "Concentration_median": 1.0, "Concentration_p05": 0.8, "Concentration_p95": 1.2,
+        }
+        for scenario in MARKERS
+        for species in ("CH4", "N2O", "Equivalent effective stratospheric chlorine")
+        for year in years
+    ])
+    forcing = pd.DataFrame([
+        {
+            "Scenario": scenario, "Species": "Ozone", "Year": year,
+            "Forcing_median": 1.0, "Forcing_p05": 0.8, "Forcing_p95": 1.2,
+        }
+        for scenario in MARKERS for year in years
+    ])
+    continuous = pd.DataFrame([
+        {
+            "model": model, "scenario": scenario, "region": "World",
+            "variable": variable, **{str(year): 1.0 for year in years},
+        }
+        for scenario, model in MARKERS.values()
+        for variable in ("Emissions|CO2|Gross Positive Emissions", "Emissions|CH4",
+                         "Emissions|Sulfur", "Emissions|CFC11", "Emissions|BC",
+                         "Emissions|CO", "Emissions|N2O")
+    ])
+    regional = pd.DataFrame([{
+        "scenario": MARKERS["M"][0], "variable": "Emissions|OC|Energy",
+        "region": "Region A", "unit": "Mt OC/yr", **{str(year): 1.0 for year in years},
+    }])
+    saved = {}
+
+    def capture(fig, path):
+        saved[path.name] = len(fig.axes)
+        paper_figures.plt.close(fig)
+
+    monkeypatch.setattr(paper_figures, "save", capture)
+    paper_figures.plot_narratives(temperature, emissions, tmp_path)
+    paper_figures.plot_storylines(emissions, tmp_path)
+    paper_figures.plot_methane_sulfur(emissions, tmp_path)
+    paper_figures.plot_ozone(emissions, concentration, forcing, tmp_path)
+    paper_figures.plot_emissions_exploration(continuous, tmp_path)
+    paper_figures.plot_oc_regional(regional, tmp_path)
+
+    assert saved == {
+        "F01_vl_narrative.png": 2,
+        "F02_l_ln_narrative.png": 2,
+        "F03_ml_m_narrative.png": 2,
+        "F04_h_hl_narrative.png": 2,
+        "F09_storyline_types_CO2.png": 4,
+        "F11_ch4_1750_2500.png": 2,
+        "Ozone_stability_exploration.png": 8,
+        "Emissions_factor_exploration.png": 6,
+        "Emissions_exploration_absolute.png": 6,
+        "sector_region_trajectories_OC_M.png": 3,
+    }
+
+
+def test_continuous_series_rejects_duplicate_world_rows():
+    scenario, model = MARKERS["M"]
+    row = {
+        "scenario": scenario, "model": model, "region": "World",
+        "variable": "Emissions|CH4", "2100": 1.0,
+    }
+    with pytest.raises(ValueError, match="Expected one World row"):
+        paper_figures.continuous_series(pd.DataFrame([row, row]), "M", "Emissions|CH4")
