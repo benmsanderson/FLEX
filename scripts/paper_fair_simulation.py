@@ -13,7 +13,12 @@ from fair.io import read_properties
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
-from scripts.paper_fair_inputs import MARKERS, prepare_fair_emissions, prepare_fair_forcing
+from scripts.paper_fair_inputs import (
+    MARKERS,
+    configure_paper_species,
+    prepare_fair_emissions,
+    prepare_fair_forcing,
+)
 
 
 def export_summary(model, output_dir: Path) -> None:
@@ -90,6 +95,7 @@ def main() -> None:
     model.define_time(1750, 2501, 1)
     model.define_scenarios(list(MARKERS))
     species, properties = read_properties(str(species_file))
+    properties = configure_paper_species(properties)
     model.define_species(species, properties)
     model.define_configs(configurations.index)
     model.ch4_method = "Thornhill2021"
