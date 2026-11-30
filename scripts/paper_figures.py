@@ -152,7 +152,7 @@ def plot_storylines(emissions, output):
         ax.set_xlabel("Year")
         ax.legend(fontsize=8, ncol=2)
         ax.grid(alpha=0.3)
-        ax.text(text_x, ax.get_ylim()[1] * 0.95, "← IAM | FLEX →", fontsize=8, color="#999", ha="left")
+        ax.text(text_x, ax.get_ylim()[1] * 0.95, " ← IAM | FLEX →", fontsize=8, color="#999", ha="left")
     axes[0, 1].set_ylabel("CO₂ AFOLU GtCO₂ yr⁻¹")
     axes[0, 1].set_title("(b) Per-scenario AFOLU CO₂, 1900–2200")
     axes[1, 0].set_ylabel("CO₂ FFI GtCO₂ yr⁻¹")
@@ -174,8 +174,6 @@ def plot_methane_sulfur(emissions, output):
                 ax.plot(2300, target, "o", color=COLORS[scenario], ms=6, zorder=5)
     for ax in axes:
         ax.axvline(2100, color="#aaa", lw=1, ls=":", zorder=0)
-        ax.text(2102, ax.get_ylim()[1] * 0.97 if ax.get_ylim()[1] > 0 else 600,
-                "← IAM | FLEX →", fontsize=8, color="#999", ha="left")
         ax.set_xlim(1900, 2310)
         ax.set_ylim(bottom=0)
         ax.set_xlabel("Year")
