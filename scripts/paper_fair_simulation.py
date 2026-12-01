@@ -20,6 +20,14 @@ from scripts.paper_fair_inputs import (
     prepare_fair_forcing,
 )
 
+TEMPERATURE_BASELINE = (1850, 1900)
+
+
+def temperature_anomaly(temperature):
+    """Express each member's temperature relative to its own 1850-1900 mean."""
+    baseline = temperature.sel(timebounds=slice(*TEMPERATURE_BASELINE))
+    return temperature - baseline.mean(dim="timebounds")
+
 
 def export_summary(model, output_dir: Path) -> None:
     """Write the summaries consumed by the selected paper figures."""
@@ -28,9 +36,12 @@ def export_summary(model, output_dir: Path) -> None:
     concentrations = []
     emissions = []
     for scenario in model.scenarios:
-        temperature = model.temperature.sel(scenario=scenario, layer=0)
+        # Re-baseline each ensemble member before taking percentiles, so the
+        # plumes are percentiles of anomalies rather than of absolute warming.
+        temperature = temperature_anomaly(model.temperature.sel(scenario=scenario, layer=0))
         temperatures.append(pd.DataFrame({
             "Scenario": scenario,
+            "Baseline": f"{TEMPERATURE_BASELINE[0]}-{TEMPERATURE_BASELINE[1]}",
             "Year": model.timebounds,
             "Temperature_median": temperature.median(dim="config").values,
             "Temperature_p05": temperature.quantile(0.05, dim="config").values,
