@@ -53,7 +53,14 @@ def continuous_series(df, scenario, variable):
     if len(rows) != 1:
         raise ValueError(f"Expected one World row for {scenario}, {variable}; found {len(rows)}")
     years = year_columns(rows)
-    return np.array([y for y, _ in years]), rows.iloc[0][[c for _, c in years]].to_numpy(dtype=float)
+    unit = rows.iloc[0]["unit"] if "unit" in rows.columns else ""
+    values = rows.iloc[0][[c for _, c in years]].to_numpy(dtype=float)
+    return np.array([y for y, _ in years]), values, unit
+
+
+def short_unit(unit):
+    """'Mt CH4/yr' -> 'Mt CH4': the axis label already says 'per year' where needed."""
+    return str(unit).removesuffix("/yr").strip()
 
 
 def aligned_emissions(emissions, scenario):
@@ -85,15 +92,13 @@ def plot_narratives(temperature, emissions, output):
             color = COLORS[scenario]
             axes[0].plot(years, net, color=color, lw=2, ls=style, label=scenario)
             temp = temperature[temperature["Scenario"] == scenario]
-            baseline = temp.loc[temp["Year"].between(1850, 1900), "Temperature_median"].mean()
-            if temp.empty or not np.isfinite(baseline):
-                raise ValueError(f"No 1850–1900 temperature baseline for {scenario}")
+            if temp.empty:
+                raise ValueError(f"No temperature data for {scenario}")
             axes[1].fill_between(
-                temp["Year"], temp["Temperature_p05"] - baseline,
-                temp["Temperature_p95"] - baseline,
+                temp["Year"], temp["Temperature_p05"], temp["Temperature_p95"],
                 color=color, alpha=0.25 if len(scenarios) == 1 else 0.2, lw=0,
             )
-            axes[1].plot(temp["Year"], temp["Temperature_median"] - baseline,
+            axes[1].plot(temp["Year"], temp["Temperature_median"],
                          color=color, lw=2, ls=style, label=scenario)
         axes[0].axhline(0, color="k", lw=0.5, ls=":")
         axes[0].set_ylabel("Net CO₂ (FFI + AFOLU), GtCO₂ yr⁻¹")
@@ -122,11 +127,9 @@ def plot_storylines(emissions, output):
     t = np.linspace(0, 400, 1000)
     sigmoid = lambda center, width: 1 / (1 + np.exp(-(t - center) / width))
     cs = 1 - sigmoid(200, 20)
-    #cscs = 1 - sigmoid(100, 15) * 0.5 - sigmoid(280, 15) * 0.5
     scs = (np.exp(-t / 50) * 0.6 + 0.4) * (1 - sigmoid(280, 20))
     ax = axes[0, 0]
-    for values, color, label in ((cs, "#2c7bb6", "CS"), #(cscs, "#1a9641", "CSCS"),
-                                  (scs, "#d7191c", "SCS")):#, (cscs, "#1a9641", "CSCS")):
+    for values, color, label in ((cs, "#2c7bb6", "CS"), (scs, "#d7191c", "SCS")):
         ax.plot(t + 2100, values * 10, lw=2, color=color, label=label)
     ax.axhline(0, color="k", lw=0.5, ls=":")
     ax.set_xlim(2100, 2500)
@@ -180,9 +183,9 @@ def plot_methane_sulfur(emissions, output):
         ax.legend(fontsize=9, ncol=2)
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("CH₄ emissions, Mt CH₄ yr⁻¹")
-    axes[0].set_title("Methane emissions 1900–2300: IAM + FLEX extension\n(circles = 2500 targets)")
-    axes[1].set_ylabel("Sulfur emissions, Mt SO2 yr⁻¹")
-    axes[1].set_title("Sulfur emissions 1900–2300: IAM + FLEX extension\n(circles = 2500 targets)")
+    axes[0].set_title("(a) Methane emissions 1900–2300: IAM + FLEX extension\n(circles = 2300 targets)")
+    axes[1].set_ylabel("Sulfur emissions, Mt SO₂ yr⁻¹")
+    axes[1].set_title("(b) Sulfur emissions 1900–2300: IAM + FLEX extension\n(circles = 2300 targets)")
     fig.tight_layout()
     save(fig, output / "F02_ch4_1750_2500.png")
 
@@ -195,7 +198,7 @@ def plot_ozone(emissions, concentration, forcing, output):
         ("CH4", "(c) CH4 concentration", "ppb", concentration, "Concentration_median"),
         ("VOC", "(d) VOC emissions", "Mt VOC yr⁻¹", emissions, "Emissions"),
         ("CO", "(e) CO emissions", "Mt CO yr⁻¹", emissions, "Emissions"),
-        ("Equivalent effective stratospheric chlorine", "(f) EESC concentration", "ppb", concentration, "Concentration_median"),
+        ("Equivalent effective stratospheric chlorine", "(f) EESC concentration", "ppt", concentration, "Concentration_median"),
         ("NH3", "(g) NH3 emissions", "Mt NH3 yr⁻¹", emissions, "Emissions"),
         ("N2O", "(h) N2O concentrations", "ppb", concentration, "Concentration_median"),
     ]
@@ -209,7 +212,8 @@ def plot_ozone(emissions, concentration, forcing, output):
                                 data[column.replace("median", "p95")], color=COLORS[scenario], alpha=0.25, lw=0)
         ax.axvline(2100, color="#aaa", lw=1, ls=":", zorder=0)
         ax.set_xlabel("Year")
-        ax.set_ylabel(f"{species} ({unit})")
+        label = "EESC" if species.startswith("Equivalent effective") else species
+        ax.set_ylabel(f"{label} ({unit})")
         ax.set_title(title, fontsize=12)
         ax.grid(alpha=0.3)
         ax.set_xlim(1850, 2500)
@@ -219,16 +223,19 @@ def plot_ozone(emissions, concentration, forcing, output):
 
 
 def plot_emissions_exploration(continuous, output):
+    """S01 (absolute, with gross CO2 in panel f), S02 (ratio to gross CO2) and an
+    unnumbered absolute-emissions figure. Units are read from the data."""
+    gross_variable = "Emissions|CO2|Gross Positive Emissions"
     fig, axes = plt.subplots(3, 2, figsize=(15, 15))
     fig1, axes1 = plt.subplots(3, 2, figsize=(15, 15))
     fig2, axes2 = plt.subplots(3, 2, figsize=(15, 15))
-    specs = [("CH4", "(a) Methane", "Mt CH4"), ("Sulfur", "(b) Sulfur", "Mt Sulfur"),
-             ("CFC11", "(c) CFC11", "Mt CFC11"), ("BC", "(d) BC", "Mt BC"),
-             ("CO", "(e) CO", "Mt CO"), ("N2O", "(f) N2O", "Mt NMVOC")]
-    for ax, ax1, ax2, (species, title, unit) in zip(axes.ravel(), axes1.ravel(), axes2.ravel(), specs):
+    specs = [("CH4", "(a) Methane"), ("Sulfur", "(b) Sulfur"), ("CFC11", "(c) CFC11"),
+             ("BC", "(d) BC"), ("CO", "(e) CO"), ("N2O", "(f) N2O")]
+    for ax, ax1, ax2, (species, title) in zip(axes.ravel(), axes1.ravel(), axes2.ravel(), specs):
+        unit = gross_unit = ""
         for scenario in MARKERS:
-            years, gross = continuous_series(continuous, scenario, "Emissions|CO2|Gross Positive Emissions")
-            species_years, values = continuous_series(continuous, scenario, f"Emissions|{species}")
+            years, gross, gross_unit = continuous_series(continuous, scenario, gross_variable)
+            species_years, values, unit = continuous_series(continuous, scenario, f"Emissions|{species}")
             if not np.array_equal(years, species_years):
                 raise ValueError(f"Emissions years do not match for {scenario}, {species}")
             mask = (years >= 2000) & (years < 2200)
@@ -248,15 +255,16 @@ def plot_emissions_exploration(continuous, output):
             current.set_xlim(2000, 2200)
             current.legend(ncol=2, fontsize=9)
         ax1.set_xlim(2050, 2150)
-        ax.set_ylabel(f"{species} ({unit}/ CO₂ gross emissions)")
+        ax.set_ylabel(f"{species} / gross CO₂ ({short_unit(unit)} per {short_unit(gross_unit)})")
         ax1.set_ylabel(f"{species} ({unit})")
         ax2.set_ylabel(f"{species} ({unit})")
         if species == "N2O":
-            ax2.set_ylabel("N2O (CO₂ gross emissions)")
-            ax2.set_title("f) CO2 gross emissions", fontsize=12)
+            ax2.set_ylabel(f"Gross CO₂ emissions ({gross_unit})")
+            ax2.set_title("(f) Gross CO₂ emissions", fontsize=12)
+    for figure in (fig, fig1, fig2):
+        figure.tight_layout()
     save(fig, output / "S02_Emissions_factor_exploration.png")
     save(fig1, output / "Emissions_exploration_absolute.png")
-    fig2.tight_layout()
     save(fig2, output / "S01_Gross_emissions.png")
 
 
@@ -267,15 +275,21 @@ def plot_oc_regional(regional, output):
     variables = sorted(v for v in regional["variable"].dropna().unique() if isinstance(v, str) and v.startswith("Emissions|OC|"))
     if not variables:
         raise ValueError("No OC sub-sector variables in regional emissions")
-    scenario = regional[regional["scenario"] == MARKERS["M"][0]]
+    scenario_name, model = MARKERS["M"]
+    selection = regional["scenario"] == scenario_name
+    if "model" in regional.columns:
+        selection &= regional["model"] == model
+    scenario = regional[selection]
     if scenario.empty:
         raise ValueError("No regional emissions for M")
     regions = sorted(scenario[scenario["variable"].isin(variables)]["region"].dropna().unique())
-    cmap = plt.get_cmap("tab20")
-    colors = {region: cmap(i % cmap.N) for i, region in enumerate(regions)}
+    # tab20 + tab20b gives 40 distinct colours; IMAGE has 26 regions.
+    palette = list(plt.get_cmap("tab20").colors) + list(plt.get_cmap("tab20b").colors)
+    if len(regions) > len(palette):
+        warnings.warn(f"{len(regions)} regions but only {len(palette)} distinct colours", stacklevel=2)
+    colors = {region: palette[i % len(palette)] for i, region in enumerate(regions)}
     fig, axes = plt.subplots(ceil(len(variables) / 3), 3, figsize=(15.6, 3.6 * ceil(len(variables) / 3)), sharex=True)
     axes = np.atleast_1d(axes).ravel()
-    handles = labels = None
     for ax, variable in zip(axes, variables):
         rows = scenario[scenario["variable"] == variable]
         if rows.empty:
@@ -285,8 +299,6 @@ def plot_oc_regional(regional, output):
             mask = (year_values >= 2050) & (year_values <= 2300)
             ax.plot(year_values[mask], row[columns].to_numpy(dtype=float)[mask], lw=1.4,
                     alpha=0.95, color=colors[row["region"]], label=row["region"])
-        if handles is None:
-            handles, labels = ax.get_legend_handles_labels()
         units = rows["unit"].dropna().unique()
         ax.axhline(0, color="#777777", lw=0.7, ls=":")
         ax.grid(alpha=0.25)
@@ -298,13 +310,13 @@ def plot_oc_regional(regional, output):
     for ax in axes[-3:]:
         if ax.get_visible():
             ax.set_xlabel("Year", fontsize=12)
-    bottom = 0.04
-    if handles and labels:
-        handles, labels = handles[:20], labels[:20]
-        ncols = min(5, len(labels))
-        bottom = min(0.15, 0.025 + 0.03 * ceil(len(labels) / ncols))
-        fig.legend(handles, labels, loc="lower center", ncol=ncols, frameon=False, bbox_to_anchor=(0.5, 0.01), fontsize=10)
-    fig.suptitle("M: OC regional sub-sector emissions", y=1.02, fontsize=16)
+    # Legend from every region (not just those in the first panel), without the model prefix.
+    handles = [plt.Line2D([], [], color=colors[region], lw=2) for region in regions]
+    labels = [region.removeprefix(f"{model}|") for region in regions]
+    ncols = min(5, len(labels))
+    bottom = min(0.18, 0.025 + 0.025 * ceil(len(labels) / ncols))
+    fig.legend(handles, labels, loc="lower center", ncol=ncols, frameon=False, bbox_to_anchor=(0.5, 0.01), fontsize=10)
+    fig.suptitle(f"M ({model}): OC regional sub-sector emissions", y=1.02, fontsize=16)
     fig.tight_layout(rect=(0, bottom, 1, 0.98))
     save(fig, output / "S03_sector_region_trajectories_OC_M.png")
 
@@ -313,6 +325,11 @@ def main():
     outputs = REPO_ROOT / "outputs"
     fair = outputs / "paper_fair"
     temperature = pd.read_csv(fair / "fair_temperature_1750-2500.csv")
+    if "Baseline" not in temperature.columns:
+        raise ValueError(
+            "fair_temperature_1750-2500.csv predates per-member re-baselining; "
+            "re-run scripts/paper_fair_simulation.py"
+        )
     emissions = pd.read_csv(fair / "fair_emissions_by_species.csv")
     concentration = pd.read_csv(fair / "fair_concentration_ghgs_1750-2500.csv")
     forcing = pd.read_csv(fair / "fair_forcing_1750-2500.csv")

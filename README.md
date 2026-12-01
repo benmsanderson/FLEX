@@ -116,7 +116,7 @@ summaries are written to `outputs/paper_fair/` and the selected figures to
 
 The simulation reads the continuous emissions output and the 1.6.0 calibration
 under `data/fair-inputs/fair-1.6.0-calibration-inputs/` (or the corresponding
-directory under `FLEX_DATA_DIR`). It uses FaIR 2.2.4, up to 100 evenly spaced
+directory under `FLEX_DATA_DIR`). It uses FaIR 2.2.5 or later, up to 100 evenly spaced
 calibration members, the supplied volcanic forcing, and zero solar and
 irrigation forcing. Land-use forcing is calculated from AFOLU emissions, rather
 than prescribed as in the 1.6.0 species file. The regional figure also needs the full regional extension
@@ -124,8 +124,13 @@ output. Verify that the Pixi environment and lockfile are consistent with the
 FaIR dependency.
 
 The full workflow and figures have not yet been validated against the paper
-inputs. See [the figure plan](DESC_PAPER_FIGURES_PLAN.md) for the agreed figure
-list, known risks, and checks to perform on the machine with those inputs.
+inputs.
+
+Temperature summaries are anomalies relative to 1850–1900, computed per
+calibration member before taking the median and 5–95% range. A
+`fair_temperature_1750-2500.csv` written before this change has no `Baseline`
+column and is rejected by `paper_figures.py`; re-run the FaIR simulation to
+regenerate it.
 
 ## Reproducing the harmonization pipeline
 

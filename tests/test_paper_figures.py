@@ -49,6 +49,7 @@ def test_selected_figures_with_synthetic_data(monkeypatch, tmp_path):
         {
             "model": model, "scenario": scenario, "region": "World",
             "variable": variable,
+            "unit": "Mt CO2/yr" if "CO2" in variable else "kt CFC11/yr" if "CFC11" in variable else "Mt X/yr",
             **{str(year): 2.0 if variable == "Emissions|CO2|Gross Positive Emissions" else 1.0
                for year in years},
         }
@@ -98,8 +99,8 @@ def test_selected_figures_with_synthetic_data(monkeypatch, tmp_path):
         assert xlim == (2000, 2200)
         np.testing.assert_array_equal(values, [1.0] * 4)
     title, ylabel, xlim, values = gross_panels[5]
-    assert title == "f) CO2 gross emissions"
-    assert ylabel == "N2O (CO₂ gross emissions)"
+    assert title == "(f) Gross CO₂ emissions"
+    assert ylabel == "Gross CO₂ emissions (Mt CO2/yr)"
     assert xlim == (2000, 2200)
     np.testing.assert_array_equal(values, [2.0] * 4)
 
@@ -112,3 +113,45 @@ def test_continuous_series_rejects_duplicate_world_rows():
     }
     with pytest.raises(ValueError, match="Expected one World row"):
         paper_figures.continuous_series(pd.DataFrame([row, row]), "M", "Emissions|CH4")
+
+
+def test_temperature_anomaly_rebaselines_each_member():
+    xr = pytest.importorskip("xarray")
+    from scripts.paper_fair_simulation import temperature_anomaly
+
+    years = np.arange(1840, 1911)
+    # Two members with different 1850-1900 means: offsets 0 and 2 K.
+    data = np.stack([np.zeros(len(years)), np.full(len(years), 2.0)], axis=1)
+    temperature = xr.DataArray(data, coords={"timebounds": years, "config": ["a", "b"]},
+                               dims=("timebounds", "config"))
+    anomaly = temperature_anomaly(temperature)
+    np.testing.assert_allclose(anomaly.values, 0.0)
+
+
+def test_oc_regional_legend_lists_every_region_with_distinct_colours(monkeypatch, tmp_path):
+    scenario, model = MARKERS["M"]
+    regions = [f"{model}|Region {i:02d}" for i in range(26)]
+    rows = [
+        {"model": model, "scenario": scenario, "variable": variable, "region": region,
+         "unit": "Mt OC/yr", "2050": 1.0, "2100": 1.0, "2300": 1.0}
+        # The first panel only has one region: the legend must still list all 26.
+        for variable, panel_regions in (("Emissions|OC|Aircraft", regions[:1]),
+                                        ("Emissions|OC|Energy Sector", regions))
+        for region in panel_regions
+    ]
+    # Another model's rows for the same scenario name must be ignored.
+    rows.append({**rows[0], "model": "Other model", "region": "Other model|World"})
+    legends = []
+
+    def capture(fig, path):
+        legends.extend(fig.legends)
+        paper_figures.plt.close(fig)
+
+    monkeypatch.setattr(paper_figures, "save", capture)
+    paper_figures.plot_oc_regional(pd.DataFrame(rows), tmp_path)
+
+    (legend,) = legends
+    labels = [text.get_text() for text in legend.get_texts()]
+    assert labels == [f"Region {i:02d}" for i in range(26)]
+    colours = {tuple(line.get_color()) for line in legend.get_lines()}
+    assert len(colours) == 26
